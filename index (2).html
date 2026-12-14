@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ডোমেনঘর – আপনার ডোমেন খুঁজুন ও কিনুন</title>
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#10243e;--sea:#0f6e6e;--sun:#f2b134;--bg:#f4f7f9;--card:#fff;--line:#d9e2e8;--red:#c0392b;--ok:#1b8a4b}
+*{box-sizing:border-box;margin:0}
+body{font-family:'Hind Siliguri',system-ui,sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+header{background:var(--ink);color:#fff;display:flex;align-items:center;gap:18px;padding:14px 5vw}
+header b{font-size:1.3rem;margin-right:auto}
+header a{color:#cfe3ee;text-decoration:none;font-weight:500}
+header a:hover,header a:focus-visible{color:var(--sun)}
+main{max-width:860px;margin:0 auto;padding:28px 5vw 60px}
+.hero{padding:34px 0 18px}
+.hero h1{font-size:clamp(1.8rem,5vw,2.8rem);line-height:1.25;max-width:20ch}
+.hero p{margin-top:8px;color:#4b6179}
+.search{display:flex;gap:8px;margin:22px 0;background:var(--card);border:2px solid var(--ink);border-radius:12px;padding:6px}
+.search input{flex:1;border:0;outline:0;font:inherit;font-size:1.1rem;padding:8px 12px;min-width:0;background:transparent}
+button,.btn{font:inherit;font-weight:600;border:0;border-radius:8px;padding:9px 18px;cursor:pointer;background:var(--sea);color:#fff;text-decoration:none;display:inline-block}
+button:hover,.btn:hover{filter:brightness(1.1)}
+button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button.sun{background:var(--sun);color:var(--ink)}
+button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.red{background:var(--red)}
+.row{display:flex;align-items:center;gap:12px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 16px;margin-bottom:8px;flex-wrap:wrap}
+.row .n{font-weight:700;font-size:1.05rem;margin-right:auto;word-break:break-all}
+.tag{font-size:.85rem;padding:2px 10px;border-radius:99px;background:#e4f4ea;color:var(--ok);font-weight:600}
+.tag.t{background:#fdeaea;color:var(--red)}.tag.p{background:#fff3d6;color:#8a6200}
+.price{font-weight:600}
+.muted{color:#5d7087;font-size:.92rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin-bottom:16px}
+label{display:block;font-weight:600;margin:12px 0 4px}
+input.f,select.f{width:100%;font:inherit;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.tabs{display:flex;gap:6px;margin-bottom:16px;flex-wrap:wrap}
+.tabs button{background:#e3ebf0;color:var(--ink)}.tabs button.on{background:var(--ink);color:#fff}
+.inline{display:flex;gap:8px;flex-wrap:wrap}.inline input{flex:1;min-width:120px}
+.msg{padding:10px 14px;border-radius:8px;margin:10px 0;background:#fff3d6}
+.msg.err{background:#fdeaea;color:var(--red)}.msg.ok{background:#e4f4ea;color:var(--ok)}
+dialog{border:0;border-radius:14px;padding:22px;max-width:440px;width:92vw;box-shadow:0 20px 60px #0005}
+dialog::backdrop{background:#10243e99}
+.how{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin-top:34px}
+.how div{border-left:3px solid var(--sun);padding-left:12px}
+@media(prefers-reduced-motion:no-preference){.row{transition:border-color .15s}.row:hover{border-color:var(--sea)}}
+</style>
+</head>
+<body>
+<header><b>🌐 ডোমেনঘর</b><a href="index.html">হোম</a></header>
+<main id="app"></main>
+<dialog id="dlg"></dialog>
+
+<script type="module">
+/* ============ ১) এখানে আপনার Firebase কনফিগ বসান ============ */
+const firebaseConfig = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR_PROJECT.firebaseapp.com",
+  projectId: "YOUR_PROJECT_ID",
+  appId: "YOUR_APP_ID"
+};
+/* ============================================================== */
+
+import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {getFirestore,collection,doc,getDoc,getDocs,setDoc,addDoc,updateDoc,deleteDoc,query,orderBy,serverTimestamp} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const $=s=>document.querySelector(s), app=$('#app'), dlg=$('#dlg');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const bn=n=>Number(n).toLocaleString('bn-BD');
+const configured=!firebaseConfig.apiKey.startsWith('YOUR');
+let db,tlds=[];
+if(configured){const a=initializeApp(firebaseConfig);db=getFirestore(a);}
+
+const safeUrl=u=>{u=String(u||'').trim();if(!u)return'';if(!/^https?:\/\//i.test(u))u='https://'+u;try{const x=new URL(u);return /^https?:$/.test(x.protocol)?x.href:''}catch{return''}};
+const notice=(t,k='')=>`<div class="msg ${k}">${esc(t)}</div>`;
+
+async function loadTlds(){
+  const s=await getDocs(collection(db,'tlds'));
+  tlds=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>a.ext.localeCompare(b.ext));
+}
+
+/* ---------------- হোম ---------------- */
+function home(){
+  app.innerHTML=`<section class="hero"><h1>আপনার ডোমেন নাম খুঁজুন</h1>
+  <p>নাম লিখে সার্চ দিন। ফাঁকা থাকলে কিনুন, আর কেনা থাকলে সরাসরি ওয়েবসাইটে যান।</p></section>
+  <form class="search" id="sf"><input id="q" placeholder="যেমন: mysite অথবা mysite.com" aria-label="ডোমেনের নাম" autocomplete="off"><button class="sun">সার্চ করুন</button></form>
+  <div id="res"></div>
+  <div class="how"><div><b>সার্চ করুন</b><p class="muted">পছন্দের নাম লিখুন।</p></div>
+  <div><b>অর্ডার দিন</b><p class="muted">আপনার বর্তমান ওয়েবসাইটের ঠিকানা দিন।</p></div>
+  <div><b>সংযুক্ত হবে</b><p class="muted">অনুমোদনের পর ডোমেন আপনার সাইটে যুক্ত হবে।</p></div></div>`;
+  if(!configured){$('#res').innerHTML=notice('প্রথমে index.html ফাইলে Firebase কনফিগ বসান।','err');return}
+  $('#sf').onsubmit=e=>{e.preventDefault();search($('#q').value)};
+}
+
+async function search(raw){
+  const res=$('#res');
+  let q=raw.trim().toLowerCase().replace(/^https?:\/\//,'').replace(/^www\./,'').replace(/\/.*$/,'');
+  if(!q){res.innerHTML=notice('ডোমেনের নাম লিখুন।');return}
+  let name=q,ext='';
+  if(q.includes('.')){const i=q.indexOf('.');name=q.slice(0,i);ext=q.slice(i+1)}
+  if(!/^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/.test(name)){res.innerHTML=notice('নামে শুধু ইংরেজি অক্ষর, সংখ্যা ও হাইফেন (-) ব্যবহার করা যাবে।','err');return}
+  res.innerHTML=notice('খোঁজা হচ্ছে…');
+  try{
+    await loadTlds();
+    let list=tlds.filter(t=>t.active!==false);
+    if(ext){
+      const t=list.find(t=>t.ext===ext);
+      if(!t){res.innerHTML=notice('".'+ext+'" এক্সটেনশন এখন আমরা বিক্রি করি না।','err');return}
+      list=[t];
+    }
+    if(!list.length){res.innerHTML=notice('এখনো কোনো এক্সটেনশন যোগ করা হয়নি।');return}
+    const out=await Promise.all(list.map(async t=>{
+      const full=name+'.'+t.ext,s=await getDoc(doc(db,'domains',full));
+      return{full,t,taken:s.exists(),d:s.exists()?s.data():null};
+    }));
+    res.innerHTML=out.map(o=>{
+      if(!o.taken)return`<div class="row"><span class="n">${esc(o.full)}</span><span class="tag">ফাঁকা</span><span class="price">৳${bn(o.t.price)}/বছর</span><button data-buy="${esc(o.full)}" data-price="${esc(o.t.price)}">কিনুন</button></div>`;
+      const u=safeUrl(o.d.target);
+      return`<div class="row"><span class="n">${esc(o.full)}</span><span class="tag t">বিক্রিত</span>${u?`<a class="btn" href="${esc(u)}" target="_blank" rel="noopener noreferrer">ওয়েবসাইট খুলুন</a>`:'<span class="muted">সাইট যুক্ত নেই</span>'}</div>`;
+    }).join('');
+    res.querySelectorAll('[data-buy]').forEach(b=>b.onclick=()=>buy(b.dataset.buy,b.dataset.price));
+    if(ext&&out[0].taken){const u=safeUrl(out[0].d.target);if(u)res.insertAdjacentHTML('afterbegin',notice('এই ডোমেনের ওয়েবসাইট পাওয়া গেছে — নিচের বোতামে ক্লিক করুন।','ok'))}
+  }catch(e){res.innerHTML=notice('সার্চ করা যায়নি। ইন্টারনেট ও Firebase রুলস ঠিক আছে কিনা দেখুন।','err');console.error(e)}
+}
+
+function buy(full,price){
+  dlg.innerHTML=`<h2>${esc(full)} কিনুন</h2><p class="muted">মূল্য: ৳${bn(price)}/বছর</p>
+  <form id="of"><label for="o1">আপনার নাম</label><input class="f" id="o1" required maxlength="80">
+  <label for="o2">মোবাইল বা ইমেইল</label><input class="f" id="o2" required maxlength="80">
+  <label for="o3">আপনার বর্তমান ওয়েবসাইটের ঠিকানা</label><input class="f" id="o3" required placeholder="https://mysite.vercel.app" maxlength="200">
+  <p class="muted">ডোমেন কেনার পর এই ঠিকানার সাথে সংযুক্ত করা হবে।</p>
+  <div id="om"></div><div class="inline" style="margin-top:14px"><button>অর্ডার পাঠান</button><button type="button" class="ghost" id="oc">বাতিল</button></div></form>`;
+  dlg.showModal();$('#oc').onclick=()=>dlg.close();
+  $('#of').onsubmit=async e=>{
+    e.preventDefault();
+    const target=safeUrl($('#o3').value);
+    if(!target){$('#om').innerHTML=notice('ওয়েবসাইটের ঠিকানা সঠিক নয়।','err');return}
+    try{
+      await addDoc(collection(db,'orders'),{domain:full,price:Number(price),name:$('#o1').value.trim(),contact:$('#o2').value.trim(),target,status:'pending',createdAt:serverTimestamp()});
+      $('#of').innerHTML=notice('অর্ডার জমা হয়েছে! আমরা শীঘ্রই যোগাযোগ করব।','ok')+'<button type="button" id="ox">ঠিক আছে</button>';
+      $('#ox').onclick=()=>dlg.close();
+    }catch(err){$('#om').innerHTML=notice('অর্ডার পাঠানো যায়নি। আবার চেষ্টা করুন।','err');console.error(err)}
+  };
+}
+
+home();
+</script>
+</body>
+</html>
